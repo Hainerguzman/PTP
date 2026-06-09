@@ -814,63 +814,108 @@ function showImgPreview(url) {
 async function exportToExcel() {
   const autor = prompt('Ingresa tu nombre (para identificar quién llenó este archivo):','');
   const vigencia = vigenciaSelected.length ? vigenciaSelected.join(', ') : 'Sin definir';
+  
   const wb = new ExcelJS.Workbook();
   wb.creator = autor || 'PTP';
-  wb.created = new Date();
 
-  // Style constants
   const PRIMARY = {argb:'FF1A3A5C'};
-  const PRIMARY_LIGHT = {argb:'FF2D5A8E'};
   const ACCENT = {argb:'FFE8A838'};
   const WHITE = {argb:'FFFFFFFF'};
   const BG = {argb:'FFF5F7FA'};
   const GREEN = {argb:'FF27AE60'};
   const YELLOW = {argb:'FFF39C12'};
   const RED = {argb:'FFE74C3C'};
-  const BORDER_COLOR = {argb:'FFDDE3EA'};
-  const thinBorder = {top:{style:'thin',color:BORDER_COLOR},bottom:{style:'thin',color:BORDER_COLOR},left:{style:'thin',color:BORDER_COLOR},right:{style:'thin',color:BORDER_COLOR}};
-  const headerFont = {bold:true, color:WHITE, size:11, name:'Segoe UI'};
-  const headerFill = {type:'pattern', pattern:'solid', fgColor:PRIMARY};
-  const bodyFont = {size:10, name:'Segoe UI'};
-  const accentFill = {type:'pattern', pattern:'solid', fgColor:ACCENT};
+  const bdr = {top:{style:'thin',color:{argb:'FFDDE3EA'}},bottom:{style:'thin',color:{argb:'FFDDE3EA'}},left:{style:'thin',color:{argb:'FFDDE3EA'}},right:{style:'thin',color:{argb:'FFDDE3EA'}}};
+  const hf = {bold:true,color:WHITE,size:11,name:'Segoe UI'};
+  const bf = {size:10,name:'Segoe UI'};
 
-  function styleHeaderRow(ws, row, colCount) {
-    for (let c=1; c<=colCount; c++) {
-      const cell = ws.getRow(row).getCell(c);
-      cell.font = headerFont;
-      cell.fill = headerFill;
-      cell.alignment = {horizontal:'center', vertical:'middle', wrapText:true};
-      cell.border = thinBorder;
-    }
-    ws.getRow(row).height = 28;
-  }
+  function sH(ws,r,n){for(let c=1;c<=n;c++){const cl=ws.getRow(r).getCell(c);cl.font=hf;cl.fill={type:'pattern',pattern:'solid',fgColor:PRIMARY};cl.alignment={horizontal:'center',vertical:'middle',wrapText:true};cl.border=bdr;}ws.getRow(r).height=28;}
+  function sB(cl,o={}){cl.font={...bf,...(o.font||{})};cl.border=bdr;cl.alignment={vertical:'middle',wrapText:true,horizontal:o.center?'center':'left'};if(o.fill)cl.fill={type:'pattern',pattern:'solid',fgColor:o.fill};}
 
-  function styleBodyCell(cell, opts={}) {
-    cell.font = {...bodyFont, ...(opts.font||{})};
-    cell.border = thinBorder;
-    cell.alignment = {vertical:'middle', wrapText:true, horizontal:opts.center?'center':'left'};
-    if (opts.fill) cell.fill = {type:'pattern', pattern:'solid', fgColor:opts.fill};
-  }
+  // Info
+  const wi=wb.addWorksheet('Info',{properties:{tabColor:{argb:'FFE8A838'}}});
+  wi.columns=[{width:25},{width:45}];
+  wi.mergeCells('A1:B1');
+  const tc=wi.getCell('A1');tc.value='PTP — Plan Táctico de Producto';tc.font={bold:true,size:18,color:PRIMARY,name:'Segoe UI'};tc.alignment={horizontal:'center'};
+  wi.getRow(1).height=35;
+  [['Autor',autor||''],['Vigencia',vigencia],['Fecha',new Date().toLocaleString('es-CO')]].forEach((r,i)=>{wi.getRow(i+3).getCell(1).value=r[0];wi.getRow(i+3).getCell(1).font={bold:true,size:11,name:'Segoe UI'};wi.getRow(i+3).getCell(2).value=r[1];wi.getRow(i+3).getCell(2).font={size:11,name:'Segoe UI'};});
 
-  // ===== INFO SHEET =====
-  const wsInfo = wb.addWorksheet('Info', {properties:{tabColor:{argb:'FFE8A838'}}});
-  wsInfo.columns = [{width:25},{width:45}];
-  wsInfo.mergeCells('A1:B1');
-  const titleCell = wsInfo.getCell('A1');
-  titleCell.value = 'PTP — Plan Táctico de Producto';
-  titleCell.font = {bold:true, size:18, color:PRIMARY, name:'Segoe UI'};
-  titleCell.alignment = {horizontal:'center'};
-  wsInfo.getRow(1).height = 35;
-  const infoRows = [['Autor', autor||'Sin definir'],['Vigencia', vigencia],['Fecha', new Date().toLocaleString('es-CO')]];
-  infoRows.forEach((r,i) => {
-    const row = wsInfo.getRow(i+3);
-    row.getCell(1).value = r[0]; row.getCell(1).font = {bold:true, size:11, name:'Segoe UI'};
-    row.getCell(2).value = r[1]; row.getCell(2).font = {size:11, name:'Segoe UI'};
+  // Pilares
+  const wp=wb.addWorksheet('Pilares',{properties:{tabColor:{argb:'FF1A3A5C'}}});
+  wp.columns=[{width:5},{width:18},{width:65},{width:50}];
+  wp.addRow(['#','Pilar','Descripción','Ejemplos']);sH(wp,1,4);
+  PILARES.forEach((p,i)=>{const r=wp.addRow([i+1,p.name,p.desc,p.examples]);r.eachCell(cl=>sB(cl,{fill:i%2===0?null:BG}));r.height=40;});
+  wp.autoFilter={from:'A1',to:'D1'};
+
+  // Resumen sheets
+  [{id:'resumen-social',nm:'Resumen Social',clr:'FF27AE60'},{id:'resumen-dormitorio',nm:'Resumen Dormitorio',clr:'FF3498DB'},{id:'resumen-entrete',nm:'Resumen Entrete',clr:'FFF39C12'}].forEach(tab=>{
+    const ws=wb.addWorksheet(tab.nm,{properties:{tabColor:{argb:tab.clr}}});
+    const h1=['',''];const h2=['Rango','Estilo'];
+    PILARES_RESUMEN.forEach(pid=>{const pn=PILARES.find(x=>x.id===pid).name;h1.push(pn,'','','','','');h2.push('INV','Códigos','Familias','Nombres','Expr Precio','Atributos');});
+    ws.addRow(h1);ws.addRow(h2);
+    let col=3;PILARES_RESUMEN.forEach(()=>{ws.mergeCells(1,col,1,col+5);for(let c=col;c<col+6;c++){ws.getRow(1).getCell(c).fill={type:'pattern',pattern:'solid',fgColor:ACCENT};ws.getRow(1).getCell(c).font={bold:true,color:PRIMARY,size:12,name:'Segoe UI'};}col+=6;});
+    sH(ws,1,h1.length);sH(ws,2,h2.length);
+    let ri=3;
+    RANGOS.forEach(rango=>{const sr=ri;ESTILOS.forEach(estilo=>{const dr=[rango,estilo];PILARES_RESUMEN.forEach(pilar=>{const d=getCellData(getCellKey(tab.id,rango,estilo,pilar));dr.push(d.inv,d.products.map(p=>p[PI]).join('\n'),d.products.map(p=>p[PF]).join('\n'),d.products.map(p=>p[PN]).join('\n'),d.expr,d.attrs);});
+    const row=ws.addRow(dr);row.height=50;
+    row.eachCell((cl,cn)=>{if(cn===1)sB(cl,{fill:PRIMARY,font:{bold:true,color:WHITE,size:11},center:true});else if(cn===2)sB(cl,{fill:BG,font:{bold:true,size:10},center:true});else{const sc=(cn-3)%6;if(sc===0){const ic=cl.value==='A'?GREEN:cl.value==='M'?YELLOW:cl.value==='B'?RED:null;sB(cl,{center:true,fill:ic,font:ic?{bold:true,color:WHITE,size:11}:{size:10}});}else sB(cl);}});ri++;});
+    if(sr<ri)ws.mergeCells(sr,1,ri-1,1);});
+    ws.getColumn(1).width=10;ws.getColumn(2).width=10;for(let c=3;c<=h2.length;c++){const sc=(c-3)%6;ws.getColumn(c).width=sc===0?6:sc===5?25:20;}
+    ws.autoFilter={from:{row:2,column:1},to:{row:ri,column:h2.length}};
   });
 
-  // ===== PILARES SHEET =====
-  const wsPil = wb.addWorksheet('Pilares', {properties:{tabColor:{argb:'FF1A3A5C'}}});
-  wsPil.columns = [{width:5},{width:18},{width:65},{width:50}];
-  wsPil.addRow(['#','Pilar','Descripción','Ejemplos']);
-  styleHeaderRow(wsPil, 1, 4);
-  PILARES.forEa
+  // Detalle
+  const wd=wb.addWorksheet('Detalle',{properties:{tabColor:{argb:'FF9B59B6'}}});
+  wd.addRow(DETALLE_COLS);sH(wd,1,DETALLE_COLS.length);
+  DETALLE_COLS.forEach((c,i)=>wd.getColumn(i+1).width=c==='Nombre'?35:c==='Atributo Diferencial'?30:c==='Foto'?45:15);
+  detalleRows.forEach((r,ri)=>{const row=wd.addRow(r);row.eachCell(cl=>sB(cl,{fill:ri%2===0?null:BG}));row.height=22;});
+  wd.autoFilter={from:'A1',to:{row:1,column:DETALLE_COLS.length}};
+
+  // Combos
+  const wc=wb.addWorksheet('Combos',{properties:{tabColor:{argb:'FFE74C3C'}}});
+  const ch=['Sección','Combo','Código','Nombre','Costa 1','Costa 2','Centro','Oferta','Ahorro','% Ahorro','Cuota'];
+  wc.addRow(ch);sH(wc,1,ch.length);ch.forEach((c,i)=>wc.getColumn(i+1).width=c==='Nombre'?35:18);
+  let cri=2;
+  ['social','dormitorio'].forEach(sec=>{const lb=sec==='social'?'SOCIAL':'DORMITORIO';const sr=wc.addRow([lb]);wc.mergeCells(cri,1,cri,ch.length);sr.getCell(1).font={bold:true,size:13,color:WHITE,name:'Segoe UI'};sr.getCell(1).fill={type:'pattern',pattern:'solid',fgColor:sec==='social'?GREEN:{argb:'FF2D5A8E'}};sr.getCell(1).alignment={horizontal:'center'};sr.getCell(1).border=bdr;sr.height=28;cri++;
+  combosData[sec].forEach(combo=>{if(combo.products.length===0){wc.addRow(['',combo.name,'','','','','',combo.oferta,combo.ahorro,combo.pctAhorro,combo.cuota]);cri++;}else{combo.products.forEach((p,i)=>{const row=wc.addRow(['',i===0?combo.name:'',p.cod,p.name,p.c1,p.c2,p.centro,i===0?combo.oferta:'',i===0?combo.ahorro:'',i===0?combo.pctAhorro:'',i===0?combo.cuota:'']);row.eachCell(cl=>sB(cl,{fill:i%2===0?null:BG}));cri++;});}});});
+  wc.autoFilter={from:'A1',to:{row:1,column:ch.length}};
+
+  const buf=await wb.xlsx.writeBuffer();
+  const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const fn=`PTP_${(autor||'export').replace(/\s+/g,'_')}_${new Date().toISOString().slice(0,10)}.xlsx`;
+  saveAs(blob,fn);
+}
+
+// ===== VIGENCIA =====
+const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+let vigenciaSelected = [];
+
+function renderVigencia() {
+  const el = document.getElementById('vigenciaChips');
+  el.innerHTML = MESES.map(m => {
+    const active = vigenciaSelected.includes(m);
+    return `<span onclick="toggleVigencia('${m}')" style="padding:4px 10px;border-radius:12px;font-size:12px;font-weight:600;cursor:pointer;transition:all .2s;
+      ${active ? 'background:var(--accent);color:var(--primary)' : 'background:rgba(255,255,255,.15);color:rgba(255,255,255,.7)'}">${m}</span>`;
+  }).join('');
+}
+
+function toggleVigencia(mes) {
+  const idx = vigenciaSelected.indexOf(mes);
+  if (idx >= 0) vigenciaSelected.splice(idx, 1);
+  else vigenciaSelected.push(mes);
+  renderVigencia();
+}
+
+// ===== INIT =====
+renderVigencia();
+renderPilares();
+renderMatrix('resumen-social', '\u{1F6CB}\uFE0F Resumen Social \u2014 SALAS', 'SOCIAL', ['SALAS','COMEDORES','COMPLEMENTOS']);
+renderMatrix('resumen-dormitorio', '\u{1F6CF}\uFE0F Resumen Dormitorio \u2014 DOBLES', 'DORMITORIO', ['DOBLE','JUVENIL','INFANTIL']);
+renderMatrix('resumen-entrete', '\u{1F4FA} Resumen Entretenimiento & Complementos', 'ESTUDIO', ['ENTRETENIMIENTO','DESCANSO','COMPLEMENTOS']);
+renderDetalle();
+renderCombos();
+</script>
+
+
+</body>
+</html>
